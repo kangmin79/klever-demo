@@ -69,6 +69,20 @@ Deno.serve(async (req) => {
       fetchedAt: new Date().toISOString(),
     };
     CACHE[reckey] = { data, ts: Date.now() };
+    // 12/9 신착 실물 등록 자동 복귀 — 주간 판정(paper_holding_check.py)이 '실물 미등록(no_holding)'으로 큐레이션에서 뺀 책을
+    //   학생이 열었을 때 실물이 확인되면 그 자리에서 푼다(다음 주 판정까지 안 기다림). 학교 서버 추가 호출 없음. 실패해도 응답엔 무관.
+    if (copies.length > 0) {
+      const SB_URL = Deno.env.get("SUPABASE_URL") || "", SB_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+      if (SB_URL && SB_KEY && /^\d+$/.test(ctrl)) {
+        const p = fetch(`${SB_URL}/rest/v1/semyung_tulip?kind=eq.paper&ctrl=eq.${ctrl}&no_holding=is.true`, {
+          method: "PATCH",
+          headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY, "Content-Type": "application/json", Prefer: "return=minimal" },
+          body: JSON.stringify({ no_holding: false, holding_checked_at: new Date().toISOString() }),
+        }).catch(() => {});
+        // 응답 뒤에도 끝까지 돌게(학생 화면 대기 0). waitUntil 없는 환경이면 그냥 흘려보냄.
+        try { (globalThis as any).EdgeRuntime?.waitUntil?.(p); } catch (_) { /* noop */ }
+      }
+    }
     return json(data);
   } catch (e) {
     return json({ ok: false, error: String(e?.message || e) }, 200);

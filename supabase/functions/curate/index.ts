@@ -766,6 +766,27 @@ Deno.serve(async (req) => {
         }
       }
     } catch (_) { /* 판정 조회 실패 → 제외 없이 진행(결과가 비는 쪽보다 낫다) */ }
+    // 12/9 실물 미등록 신착 종이책 제외 — 도서관이 서지만 올리고 실물(소장 권)은 아직 등록 안 한 책(semyung_tulip.no_holding,
+    //   Vultr 주간 판정 paper_holding_check.py)은 대출·예약이 안 되고 서가에도 없다. 사장님 결정 "등록된 책만 큐레이션에".
+    //   전자책도 있는 책은 종이 표시만 떼고 남긴다(전자로는 바로 읽힘). 실물 등록되면 판정/학생 열람 시 자동 복귀.
+    try {
+      const ctrlOf = (c: any) => ((/CATTOT(\d{6,})/.exec(String(c.smPaperUrl || "")) || [, ""])[1]);
+      const cts = [...new Set(candidates.filter((c: any) => c.smPaper === true).map(ctrlOf).filter(Boolean))];
+      if (cts.length) {
+        const hdrA = { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY };
+        const rows = await fetch(`${SB_URL}/rest/v1/semyung_tulip?select=ctrl&kind=eq.paper&no_holding=is.true&ctrl=in.(${cts.join(",")})&limit=${cts.length}`, { headers: hdrA })
+          .then((r) => (r.ok ? r.json() : [])).catch(() => []);
+        const bad = new Set((Array.isArray(rows) ? rows : []).map((r: any) => String(r.ctrl)));
+        if (bad.size) {
+          const kept = candidates.filter((c: any) => {
+            if (c.smPaper !== true || !bad.has(ctrlOf(c))) return true;
+            if (c.smEbook === true && format !== "paper") { c.smPaper = false; c.smPaperUrl = ""; c.smPaperStatus = ""; return true; }
+            return false;
+          });
+          candidates.length = 0; candidates.push(...kept);
+        }
+      }
+    } catch (_) { /* 판정 조회 실패 → 제외 없이 진행 */ }
 
     // 리랭킹(선택): 검색된 후보를 원 질의로 재검수해 무관책 컷 + 정밀순 재정렬. 제목생성·크레마 앞에 둬서
     //   제목은 리랭크된 세트로 짓고, 크레마도 살아남은 책만 조회. 전부 무관이면 빈 결과(정직).

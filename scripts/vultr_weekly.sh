@@ -24,6 +24,8 @@ if grep -q '신착 0건' /tmp/bx_daily_out.txt && [ -n "$NTFY_TOPIC" ]; then
   curl -s -m 15 -H "Title: Bookstar weekly" -d "세명대 신착 수집 0건 ($(date '+%m/%d')). 학기 중이면 수집 정지 의심 — /opt/bookstar/logs/weekly.log 확인" "https://ntfy.sh/$NTFY_TOPIC" > /dev/null || true
 fi
 $PY -u scripts/tulip_sync.py --fill-class     || echo "[weekly] fill-class FAILED exit=$?"
+# 12/9 신착 종이책 실물(소장 권) 등록 판정 → 미등록(no_holding)은 큐레이션·홈 신착 줄에서 뺌. 신착 수집 직후. 학교 서버 0.3초 간격.
+$PY -u scripts/paper_holding_check.py         || echo "[weekly] paper-holding-check FAILED exit=$?"
 $PY -u scripts/tulip_sync.py --fresh --fresh-days 180 --d4l-budget 400 --covers-budget 1500 || echo "[weekly] fresh FAILED exit=$?"
 $PY -u scripts/tulip_sync.py --enrich-ebook   || echo "[weekly] enrich-ebook FAILED exit=$?"
 # 11/16 교보 전자책 웹뷰어 허용 판정(새 책 + app_only 30일 재판정) → app_only 면 학생 화면에서 숨김. 학교 서버 0.3초 간격.

@@ -142,7 +142,8 @@ async function _smNewTable(){
     const SEL='select=ctrl,kind,barcode,title,author,publisher,pub_year,reg_date,cover_url,isbn';
     // 2차 정렬 pub_year — 전자책은 몇 달치를 한 번에 등록해서(5/26 107권 등) 뭉텅이 안 순서가
     // ctrl(등록 일련번호) 임의순이 된다. 발행연도 내림차순을 끼우면 뭉텅이 안에서 최신 발행이 앞.
-    const q=k=>sbGetAnon(`/semyung_tulip?${SEL}&kind=eq.${k}&order=reg_date.desc,pub_year.desc.nullslast,ctrl.desc&limit=200`)
+    // 12/9 종이책은 실물(소장 권) 등록된 책만 — 도서관이 서지만 먼저 올린 책(no_holding, 주간 판정)은 대출·예약이 안 된다(사장님 결정)
+    const q=k=>sbGetAnon(`/semyung_tulip?${SEL}&kind=eq.${k}${k==='paper'?'&no_holding=is.false':''}&order=reg_date.desc,pub_year.desc.nullslast,ctrl.desc&limit=200`)
       .then(r=>r.ok?r.json():[]).catch(()=>[]);
     const [eb,pp]=await Promise.all([q('ebook'),q('paper')]);
     if((!Array.isArray(eb)||!eb.length)&&(!Array.isArray(pp)||!pp.length)) return null;
